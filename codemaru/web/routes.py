@@ -25,7 +25,7 @@ from codemaru.render.themes import TIER_COLORS
 from codemaru.service import Refresh, cache_size, effective_mode, get_summary_stale_first
 from codemaru.settings import get_settings
 from codemaru.telemetry import log_exception
-from codemaru.web.query import QueryError, parse_request
+from codemaru.web.query import QueryRejection, validate_request
 from codemaru.web.snippets import ACTION_AVAILABLE, build_card_query, build_snippets
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -164,6 +164,13 @@ async def health(deep: str | None = None) -> JSONResponse:
         "version": __version__,
         "kv": "configured" if kv.credentials() is not None else "unconfigured",
         "githubToken": "configured" if settings.github_token else "unconfigured",
+        # The solved.ac app credentials only work as a pair, so half of one
+        # still reports unconfigured.
+        "solvedacCredentials": (
+            "configured"
+            if settings.solvedac_client_id and settings.solvedac_client_secret
+            else "unconfigured"
+        ),
         "cacheEntries": cache_size(),
     }
     if _truthy(deep):
@@ -204,12 +211,18 @@ async def card_svg(
     compact: str | None = None,
     animate: str | None = None,
 ) -> Response:
-    try:
-        profile, options = parse_request(
-            github, boj, leetcode, jungol, theme=theme, compact=compact, animate=animate
-        )
-    except QueryError as exc:
-        return _error_card(str(exc), theme, compact)
+    parsed = validate_request(
+        github,
+        boj=boj,
+        leetcode=leetcode,
+        jungol=jungol,
+        theme=theme,
+        compact=compact,
+        animate=animate,
+    )
+    if isinstance(parsed, QueryRejection):
+        return _error_card(parsed.message, theme, compact)
+    profile, options = parsed
 
     refresh: Refresh | None = None
     try:
@@ -272,13 +285,13 @@ async def summary_json(
     theme: str | None = None,
     compact: str | None = None,
 ) -> Response:
-    try:
-        profile, _options = parse_request(
-            github, boj, leetcode, jungol, theme=theme, compact=compact
-        )
-        result = await get_summary_stale_first(profile)
-    except QueryError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
+    parsed = validate_request(
+        github, boj=boj, leetcode=leetcode, jungol=jungol, theme=theme, compact=compact
+    )
+    if isinstance(parsed, QueryRejection):
+        return JSONResponse({"error": parsed.message}, status_code=400)
+    profile, _options = parsed
+    result = await get_summary_stale_first(profile)
 
     summary = result.summary
     body = summary.model_dump_json(by_alias=True).encode("utf-8")
@@ -331,15 +344,22 @@ def index(
     snippets: dict[str, str] | None = None
     profile = None
 
-    try:
-        profile, options = parse_request(
-            github, boj, leetcode, jungol, theme=theme, compact=compact, animate=animate
-        )
+    parsed = validate_request(
+        github,
+        boj=boj,
+        leetcode=leetcode,
+        jungol=jungol,
+        theme=theme,
+        compact=compact,
+        animate=animate,
+    )
+    if isinstance(parsed, QueryRejection):
+        error = parsed.message
+        options = RenderOptions(theme=_safe_theme(theme))
+    else:
+        profile, options = parsed
         preview_url = "/api/card.svg?" + build_card_query(profile, options)
         snippets = build_snippets(_base_url(request), profile, options)
-    except QueryError as exc:
-        error = str(exc)
-        options = RenderOptions(theme=_safe_theme(theme))
 
     context = {
         "request": request,
@@ -350,7 +370,7 @@ def index(
             "jungol": jungol or "",
             "theme": options.theme.value,
             "compact": options.compact,
-            # On the QueryError path `options` is a fresh RenderOptions, so the
+            # On the rejection path `options` is a fresh RenderOptions, so the
             # animation select falls back to its default (on) rather than to the
             # value that failed validation.
             "animate": options.animate,

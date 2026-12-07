@@ -21,6 +21,12 @@ class Settings(BaseSettings):
 
     github_token: str | None = None
 
+    # solved.ac API v4 app credentials (register an app at backstage.solved.ac).
+    # v4 rejects every request without them, so when either is unset the
+    # solved.ac adapter skips the network and reports `unavailable`.
+    solvedac_client_id: str | None = None
+    solvedac_client_secret: str | None = None
+
     cache_ttl_seconds: int = 3600
     # Failed/degraded (partial/unavailable) results are cached only briefly so a
     # transient outage isn't pinned for the full TTL.

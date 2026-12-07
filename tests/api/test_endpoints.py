@@ -18,6 +18,7 @@ def test_health_reports_deploy_facts(client: TestClient):
     assert body["version"] == __version__
     assert body["kv"] == "unconfigured"  # neutralized by the test settings fixture
     assert body["githubToken"] in ("configured", "unconfigured")
+    assert body["solvedacCredentials"] == "unconfigured"  # neutralized like kv
     assert isinstance(body["cacheEntries"], int)
     # The KV round-trip is opt-in, so an uptime monitor on the plain endpoint is
     # never affected by a KV outage.
@@ -34,6 +35,34 @@ def test_health_reports_token_presence_without_leaking_it(
     res = client.get("/api/health")
     assert res.json()["githubToken"] == "configured"
     assert "ghp_supersecretvalue" not in res.text  # presence only, never the value
+
+
+@pytest.mark.parametrize(
+    ("client_id", "client_secret", "expected"),
+    [
+        ("", "", "unconfigured"),
+        ("app-id-value", "", "unconfigured"),  # half a credential pair can't authenticate
+        ("", "app-secret-value", "unconfigured"),
+        ("app-id-value", "app-secret-value", "configured"),
+    ],
+)
+def test_health_reports_solvedac_credentials_presence_without_leaking_them(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    client_id: str,
+    client_secret: str,
+    expected: str,
+):
+    from codemaru.settings import get_settings
+
+    monkeypatch.setenv("SOLVEDAC_CLIENT_ID", client_id)
+    monkeypatch.setenv("SOLVEDAC_CLIENT_SECRET", client_secret)
+    get_settings.cache_clear()
+    res = client.get("/api/health")
+    assert res.json()["solvedacCredentials"] == expected
+    # Presence only, never the values.
+    assert "app-id-value" not in res.text
+    assert "app-secret-value" not in res.text
 
 
 def test_health_counts_cache_entries(client: TestClient):
@@ -360,3 +389,46 @@ def test_index_demo_prefills_the_jungol_handle(client: TestClient):
 
     res = client.get("/")
     assert f'value="{DEMO_INPUT.jungol}"' in res.text
+
+
+# --- validation messages reach clients verbatim, without going through an exception ---
+
+
+def test_summary_json_invalid_github_returns_the_exact_message(client: TestClient):
+    res = client.get("/api/summary.json", params={"github": "-bad"})
+    assert res.status_code == 400
+    assert res.json() == {
+        "error": "github: invalid GitHub username (letters, numbers and single hyphens only)"
+    }
+
+
+def test_summary_json_missing_github_returns_the_exact_message(client: TestClient):
+    res = client.get("/api/summary.json")
+    assert res.status_code == 400
+    assert res.json() == {"error": "github: a GitHub username is required"}
+
+
+def test_card_svg_invalid_jungol_names_the_field_on_the_error_card(client: TestClient):
+    res = client.get("/api/card.svg", params={"github": "octocat", "jungol": "bad handle"})
+    assert res.status_code == 200
+    assert res.headers["x-codemaru-error"] == "true"
+    assert "jungol" in res.text
+
+
+def test_index_invalid_theme_shows_the_exact_message(client: TestClient):
+    res = client.get("/", params={"github": "octocat", "theme": "neon"})
+    assert res.status_code == 200
+    assert "theme: must be one of default, dark, transparent" in res.text
+
+
+def test_routes_never_turn_a_caught_query_exception_into_a_response():
+    # CodeQL py/stack-trace-exposure: a response built from a caught exception's
+    # text is flagged even when the text is ours. The routes use the
+    # non-raising validate_request instead of catching QueryError.
+    import inspect
+
+    from codemaru.web import routes
+
+    source = inspect.getsource(routes)
+    assert "QueryError" not in source
+    assert "parse_request" not in source

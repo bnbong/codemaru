@@ -119,6 +119,8 @@ jobs:
         with:
           github: ${{ github.repository_owner }}   # 본인 GitHub 사용자명 (Action 실행 시 자동으로 치환)
           boj: your-solvedac-handle                # 선택
+          solvedac-client-id: ${{ secrets.SOLVEDAC_CLIENT_ID }}          # boj를 쓸 때 필요
+          solvedac-client-secret: ${{ secrets.SOLVEDAC_CLIENT_SECRET }}  # boj를 쓸 때 필요
           leetcode: your-leetcode-handle           # 선택
           jungol: your-jungol-handle               # 선택
           out: profile/codemaru.svg
@@ -143,12 +145,16 @@ jobs:
 | `animate`      | `true`                 | 등장 애니메이션 포함 (`false`면 정적 카드)                    |
 | `out`          | `profile/codemaru.svg` | SVG 출력 경로                                                 |
 | `github-token` | `${{ github.token }}`  | 데이터 조회용 인증 토큰 (**Optional**, 직접 명시할 필요X)        |
+| `solvedac-client-id` | `""`             | solved.ac API v4 client id (`boj`를 쓸 때 필요, repository secret으로 전달) |
+| `solvedac-client-secret` | `""`         | solved.ac API v4 client secret (`boj`를 쓸 때 필요, repository secret으로 전달) |
 
 > **`github`와 `github-token`은 다릅니다.** `github`에는 토큰이 아닌 **GitHub 사용자명(닉네임)** 을 넣어야 합니다.  
 > 
 > 예시의 `${{ github.repository_owner }}`는 워크플로우가 실행되는 저장소 소유자의 사용자명으로 자동 치환되는 GitHub 내장 변수이므로 예시 처럼 작성하셨으면 따로 수정할 필요가 없습니다.
 >   
 > 반면 `github-token`은 **데이터를 읽기 위한 인증 토큰**입니다. **Private Repository**까지 분석에 포함하고 싶다면, private repository read 권한을 가진 PAT를 발급해 저장소 secret(예: `MY_PAT`)에 등록한 뒤 워크플로우에 `github-token: ${{ secrets.MY_PAT }}`로 명시하세요(표 참고).
+
+> **`boj`를 쓰려면 solved.ac 앱 자격증명이 필요합니다.** solved.ac API v4는 모든 요청에 앱 자격증명을 요구합니다. backstage.solved.ac에서 앱을 등록해 client id와 secret을 발급받은 뒤, 저장소 secret(예: `SOLVEDAC_CLIENT_ID`, `SOLVEDAC_CLIENT_SECRET`)에 등록하고 `solvedac-client-id`, `solvedac-client-secret` 입력으로 전달하세요. 배포된 사이트 codemaru.bnbong.com의 카드를 사용하는 경우에는 따로 설정하실 내용이 없습니다.
 
 이 Action은 `codemaru generate --github <user> --out <path>` CLI로도 실행할 수 있습니다.
 
@@ -162,7 +168,7 @@ jobs:
 | Impact          | 스타, 포크, 팔로워, 공개 repo (GitHub)                          |
 | Consistency     | 활동한 날, 최장 연속 기록 (GitHub)                              |
 | Problem Solving | 푼 문제 수 (solved.ac + LeetCode + JungOl)                      |
-| Depth           | 알고리즘 깊이(BOJ/LeetCode/JungOl) **또는** 대표 프로젝트(소유 repo 최다 stars/forks), + 언어 다양성 |
+| Depth           | 알고리즘 깊이(BOJ/LeetCode/JungOl, 난이도 분포를 알 수 없으면 티어·레이팅 기준) **또는** 대표 프로젝트(소유 repo 최다 stars/forks), + 언어 다양성 |
 
 ```
 점수 계산(티어 가운데 표시된 숫자) = 0.30*openSource + 0.20*problemSolving + 0.20*depth + 0.15*consistency + 0.15*impact

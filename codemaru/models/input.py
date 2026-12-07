@@ -12,6 +12,11 @@ GITHUB_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 # Judge handles (solved.ac/BOJ, LeetCode, JungOl) also allow underscores and dots.
 PLATFORM_RE = re.compile(r"^[A-Za-z0-9._-]{1,39}$")
 
+# User-facing reasons, shared with web/query.py so its pre-validation reports
+# exactly what these validators would.
+GITHUB_INVALID_REASON = "invalid GitHub username (letters, numbers and single hyphens only)"
+HANDLE_INVALID_REASON = "invalid handle (letters, numbers, . _ - only)"
+
 
 class ProfileInput(BaseModel):
     """The set of platform handles a card is built from.
@@ -38,7 +43,7 @@ class ProfileInput(BaseModel):
     def _validate_github(cls, value: str) -> str:
         v = value.strip()
         if not GITHUB_RE.match(v):
-            raise ValueError("invalid GitHub username (letters, numbers and single hyphens only)")
+            raise ValueError(GITHUB_INVALID_REASON)
         return v
 
     @field_validator("boj", "leetcode", "jungol", mode="before")
@@ -55,5 +60,5 @@ class ProfileInput(BaseModel):
         if value is None:
             return None
         if not PLATFORM_RE.match(value):
-            raise ValueError("invalid handle (letters, numbers, . _ - only)")
+            raise ValueError(HANDLE_INVALID_REASON)
         return value

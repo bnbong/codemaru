@@ -4,9 +4,17 @@ JungOl publishes no API, but its account pages are server-rendered by SvelteKit,
 which exposes the same data it hydrates the page with at ``<route>/__data.json``.
 Two sequential GETs are enough:
 
-1. ``/@<handle>/__data.json`` answers ``{"type":"redirect","location":"./account/<id>"}``
-   — the handle → account-id lookup. A handle nobody owns answers ``"./"``.
-2. ``/account/<id>/__data.json`` carries the profile and the solved history.
+1. ``/@<handle>/__data.json`` answers ``{"type":"redirect","location":"/account/<id>"}``
+   (older responses used ``"./account/<id>"``) — the handle → account-id
+   lookup. A handle nobody owns answers ``"./"``.
+2. ``/account/<id>/__data.json`` carries the profile: tier, rating, rank and,
+   since 2026-12, a ``solvedCount``. Older responses also carried a ``stat``
+   node with the full solved history, which is what the difficulty bands are
+   built from; the live site no longer sends it, so a snapshot of an account
+   with solves now has the count but not the distribution. That is how the site
+   works rather than a failed read, so the snapshot stays ``ok`` with
+   ``difficulty_available=False``. The parser still reads ``stat`` whenever it
+   is present.
 
 Unlike solved.ac, JungOl's Cloudflare setup is passive: plain ``httpx`` with
 codemaru's own User-Agent gets a 200, so this adapter uses the shared client and
@@ -46,10 +54,11 @@ from codemaru.telemetry import log_adapter
 
 BASE_URL = "https://jungol.co.kr"
 
-# The solved history grows with the account, so the account payload is the only
-# unbounded one. 4 MB is far past the observed worst case (a 70-problem account
-# is 13 KB; extrapolating to 3,000 problems gives roughly 210 KB uncompressed),
-# and stops a pathological or hostile response from being parsed at all.
+# The solved history (when the payload carries one) grows with the account, so
+# the account payload is the only unbounded one. 4 MB is far past the observed
+# worst case (a 70-problem account is 13 KB; extrapolating to 3,000 problems
+# gives roughly 210 KB uncompressed), and stops a pathological or hostile
+# response from being parsed at all.
 _MAX_BODY_BYTES = 4 * 1024 * 1024
 
 # Node keys in the decoded payload. ``$/account/my`` is the *viewer's* account —
@@ -176,9 +185,10 @@ def decode_payload(payload: object) -> dict[str, Any]:
 def _account_nodes(decoded: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Pick the profile and solved-history nodes out of a decoded payload.
 
-    The profile is identified by its ``handle`` key, never by ``rank``: an
-    account that has solved nothing carries no ``rank``/``tier``/``rv`` at all
-    (the keys are absent, not zero), and matching on those would drop it.
+    The solved-history (``stat``) node is ``None`` in current payloads. The
+    profile is identified by its ``handle`` key, never by ``rank``: an account
+    that has solved nothing carries no ``rank``/``tier``/``rv`` at all (the keys
+    are absent, not zero), and matching on those would drop it.
     """
     account: dict[str, Any] | None = None
     stat: dict[str, Any] | None = None
@@ -230,6 +240,18 @@ def _difficulty_stats(solved: list[Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _solved_count_field(account: dict[str, Any]) -> int | None:
+    """Read the profile's ``solvedCount``, or ``None`` if it is absent or unreadable.
+
+    Unlike the rank fields, a missing count must not default to 0: the caller
+    needs to tell "solved nothing" apart from "the site didn't say".
+    """
+    value = account.get("solvedCount")
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
 def parse_account(
     decoded: dict[str, Any],
     handle: str,
@@ -238,32 +260,54 @@ def parse_account(
     """Build a JungOlSnapshot from a decoded ``/account/<id>/__data.json`` payload.
 
     A payload with no recognizable profile node is schema drift, so it maps to
-    ``unavailable``. A profile without its ``stat`` sibling, or whose ``stat``
-    carries a missing/malformed ``solved`` field, is ``partial``: the tier and
-    rating survive, but the solved count comes from the history alone, so a
-    history that can't be read must not silently read as "solved nothing".
+    ``unavailable``. Otherwise the tier, rating and rank come from the profile,
+    and the solved count from the first source that can be read:
+
+    - the ``stat`` sibling's ``solved`` history (older payloads): its length is
+      the count and its per-problem tiers give the difficulty bands -> ``ok``;
+    - the profile's ``solvedCount`` (payloads since 2026-12, which dropped the
+      ``stat`` node): the count is known but the bands are not. That is the
+      site's current shape, not a failure, so it is ``ok`` with
+      ``difficulty_available=False`` for a non-zero count (zero has nothing to
+      distribute, so its empty distribution counts as known);
+    - neither: ``partial`` / "solved history unavailable", with a zero count, so
+      an unreadable history never silently reads as "solved nothing".
     """
     account, stat = _account_nodes(decoded)
     if account is None:
         return unavailable_snapshot(handle, "unexpected response", fetched_at)
 
-    raw_handle = account.get("handle")
     solved_raw = stat.get("solved") if stat is not None else None
-    partial = stat is None or not isinstance(solved_raw, list)
-    solved = solved_raw if isinstance(solved_raw, list) else []
+    solved: list[Any] = []
+    note: str | None = None
+    difficulty_available = True
+    if isinstance(solved_raw, list):
+        solved = solved_raw
+        solved_count = len(solved)
+    else:
+        profile_count = _solved_count_field(account)
+        if profile_count is None:
+            solved_count = 0
+            note = "solved history unavailable"
+            difficulty_available = False
+        else:
+            solved_count = profile_count
+            difficulty_available = profile_count == 0
+
+    raw_handle = account.get("handle")
     return JungOlSnapshot(
-        status=PlatformStatus.PARTIAL if partial else PlatformStatus.OK,
+        status=PlatformStatus.PARTIAL if note else PlatformStatus.OK,
         fetched_at=fetched_at,
-        note="solved history unavailable" if partial else None,
+        note=note,
         handle=raw_handle if isinstance(raw_handle, str) and raw_handle else handle,
         account_id=_int_field(account, "id"),
         tier=_int_field(account, "tier", maximum=30),
         # JungOl names the AC rating "rv".
         rating=_int_field(account, "rv"),
         rank=_int_field(account, "rank"),
-        # There is no solved-count field; the history length is the count.
-        solved_count=len(solved),
+        solved_count=solved_count,
         difficulty=parse_difficulty(_difficulty_stats(solved)),
+        difficulty_available=difficulty_available,
     )
 
 
@@ -285,7 +329,8 @@ async def fetch_jungol(
 def _resolve_account_id(payload: object) -> int | None:
     """Read the account id out of the handle-lookup redirect payload.
 
-    ``{"location": "./account/42058"}`` for a real handle; ``"./"`` for one that
+    ``{"location": "/account/42058"}`` (or the older ``"./account/42058"``)
+    for a real handle; ``"./"`` for one that
     doesn't exist, which yields ``None``.
     """
     if not isinstance(payload, dict):

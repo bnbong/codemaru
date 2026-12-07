@@ -56,8 +56,11 @@ class JudgeView:
     # Rating signal normalized to 0-100, or None when the judge exposes none
     # (an unrated account, or a platform without a rating at all).
     rating_evidence: float | None
-    # Difficulty-weighted volume of hard problems, on each platform's own scale.
-    hard_volume: float
+    # Difficulty-weighted volume of hard problems, on each platform's own scale,
+    # or None when it is unknown: the account has solves but the platform does
+    # not publish how they split by difficulty. Never 0.0 for "unknown", since
+    # scoring must not read missing data as "solved nothing hard".
+    hard_volume: float | None
 
     @property
     def usable(self) -> bool:
@@ -95,6 +98,27 @@ class DifficultyDistribution(BaseModel):
     diamond: int = Field(default=0, ge=0)
     ruby: int = Field(default=0, ge=0)
 
+    def hard_volume(self) -> float:
+        """Difficulty-weighted hard-problem volume on the solved.ac band scale.
+
+        Gold problems are common enough to count only fractionally; the weights
+        climb steeply so a handful of Ruby solves reads as depth.
+        """
+        return self.gold * 0.3 + self.platinum * 1 + self.diamond * 2 + self.ruby * 3
+
+
+def _banded_hard_volume(
+    difficulty: DifficultyDistribution, *, available: bool, solved_count: int
+) -> float | None:
+    """Hard volume for a judge on the solved.ac band scale, or None if unknown.
+
+    Zero solves have nothing to distribute, so that is a known 0.0 even when the
+    platform publishes no distribution.
+    """
+    if available:
+        return difficulty.hard_volume()
+    return 0.0 if solved_count == 0 else None
+
 
 class SolvedAcSnapshot(_SnapshotBase):
     source: Literal["solvedac"] = "solvedac"
@@ -105,18 +129,25 @@ class SolvedAcSnapshot(_SnapshotBase):
     solved_count: int = Field(ge=0, serialization_alias="solvedCount")
     class_level: int = Field(ge=0, serialization_alias="class")
     difficulty: DifficultyDistribution = Field(default_factory=DifficultyDistribution)
+    # False when the source structurally does not publish the distribution
+    # (solved.ac v4, JungOl since 2026-12): ``difficulty`` keeps its public shape,
+    # zero-filled, but those zeros mean "unknown", not "none". Defaults to True so
+    # payloads written before the flag existed, which carried a real
+    # distribution, read back correctly.
+    difficulty_available: bool = Field(default=True, serialization_alias="difficultyAvailable")
 
     def judge_view(self) -> JudgeView:
-        d = self.difficulty
         return JudgeView(
             platform="solvedac",
             handle=self.handle,
             status=self.status,
             solved_count=self.solved_count,
             rating_evidence=linear_score(self.tier, 30),
-            # Gold problems are common enough to count only fractionally; the
-            # weights climb steeply so a handful of Ruby solves reads as depth.
-            hard_volume=d.gold * 0.3 + d.platinum * 1 + d.diamond * 2 + d.ruby * 3,
+            hard_volume=_banded_hard_volume(
+                self.difficulty,
+                available=self.difficulty_available,
+                solved_count=self.solved_count,
+            ),
         )
 
 
@@ -172,9 +203,14 @@ class JungOlSnapshot(_SnapshotBase):
     rank: int = Field(default=0, ge=0)
     solved_count: int = Field(ge=0, serialization_alias="solvedCount")
     difficulty: DifficultyDistribution = Field(default_factory=DifficultyDistribution)
+    # False when the source structurally does not publish the distribution
+    # (solved.ac v4, JungOl since 2026-12): ``difficulty`` keeps its public shape,
+    # zero-filled, but those zeros mean "unknown", not "none". Defaults to True so
+    # payloads written before the flag existed, which carried a real
+    # distribution, read back correctly.
+    difficulty_available: bool = Field(default=True, serialization_alias="difficultyAvailable")
 
     def judge_view(self) -> JudgeView:
-        d = self.difficulty
         return JudgeView(
             platform="jungol",
             handle=self.handle,
@@ -183,7 +219,11 @@ class JungOlSnapshot(_SnapshotBase):
             rating_evidence=linear_score(self.tier, 30) * JUNGOL_RATING_SCALE,
             # Identical to solved.ac's weighting: the bands are the same scale,
             # so the same problem difficulty is worth the same depth.
-            hard_volume=d.gold * 0.3 + d.platinum * 1 + d.diamond * 2 + d.ruby * 3,
+            hard_volume=_banded_hard_volume(
+                self.difficulty,
+                available=self.difficulty_available,
+                solved_count=self.solved_count,
+            ),
         )
 
 

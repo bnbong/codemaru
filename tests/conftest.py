@@ -26,6 +26,9 @@ def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # monkeypatch codemaru.kv directly instead).
     monkeypatch.setenv("KV_REST_API_URL", "")
     monkeypatch.setenv("KV_REST_API_TOKEN", "")
+    # Likewise never send a developer's real solved.ac app credentials anywhere.
+    monkeypatch.setenv("SOLVEDAC_CLIENT_ID", "")
+    monkeypatch.setenv("SOLVEDAC_CLIENT_SECRET", "")
     get_settings.cache_clear()
     service.clear_cache()
     yield

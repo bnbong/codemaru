@@ -106,3 +106,61 @@ def test_every_judge_has_a_cli_flag():
     help_text = cli._build_parser().parse_args(["generate", "--github", "x", "--out", "y"])
     for platform in JUDGES:
         assert hasattr(help_text, platform.param)
+
+
+def _degraded_summary(profile: ProfileInput) -> CodemaruSummary:
+    from codemaru.models.snapshot import PlatformStatus
+
+    return _fake_summary(profile).model_copy(update={"overall_status": PlatformStatus.PARTIAL})
+
+
+def test_generate_warns_when_boj_lacks_solvedac_credentials(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    # solved.ac v4 refuses every request without app credentials, so a --boj run
+    # without them must say which env vars to set (conftest blanks both).
+    async def fake_get_summary(profile: ProfileInput) -> CodemaruSummary:
+        return _degraded_summary(profile)
+
+    monkeypatch.setattr("codemaru.service.get_summary", fake_get_summary)
+    out = tmp_path / "codemaru.svg"
+
+    rc = cli.main(["generate", "--github", "octocat", "--boj", "octo", "--out", str(out)])
+
+    assert rc == 0
+    err = capsys.readouterr().err
+    assert "SOLVEDAC_CLIENT_ID" in err
+    assert "SOLVEDAC_CLIENT_SECRET" in err
+
+
+def test_generate_skips_the_solvedac_hint_when_configured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setenv("SOLVEDAC_CLIENT_ID", "cid")
+    monkeypatch.setenv("SOLVEDAC_CLIENT_SECRET", "very-secret-value")
+
+    async def fake_get_summary(profile: ProfileInput) -> CodemaruSummary:
+        return _degraded_summary(profile)
+
+    monkeypatch.setattr("codemaru.service.get_summary", fake_get_summary)
+    out = tmp_path / "codemaru.svg"
+
+    rc = cli.main(["generate", "--github", "octocat", "--boj", "octo", "--out", str(out)])
+
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "SOLVEDAC_CLIENT_ID" not in captured.err
+    assert "very-secret-value" not in captured.err + captured.out
+
+
+def test_generate_skips_the_solvedac_hint_without_boj(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    async def fake_get_summary(profile: ProfileInput) -> CodemaruSummary:
+        return _degraded_summary(profile)
+
+    monkeypatch.setattr("codemaru.service.get_summary", fake_get_summary)
+    out = tmp_path / "codemaru.svg"
+
+    assert cli.main(["generate", "--github", "octocat", "--out", str(out)]) == 0
+    assert "SOLVEDAC_CLIENT_ID" not in capsys.readouterr().err

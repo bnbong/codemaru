@@ -27,7 +27,7 @@ The CLI takes the same names as flags: `codemaru generate --github <user> [--boj
 
 - Invalid input returns a **visible SVG error card with HTTP 200** (plus an `X-Codemaru-Error: true` header and `Cache-Control: no-store`) so GitHub's image proxy renders the error instead of a broken image; `summary.json` returns a structured `{ "error": ... }` with a 4xx/5xx status.
 - Cards send `Cache-Control: public, max-age=300` plus `CDN-Cache-Control` / `Vercel-CDN-Cache-Control` `s-maxage=3600, stale-while-revalidate=86400`, and an `ETag`. A degraded response — a platform that failed, or a stale-fallback copy served during an outage — gets `max-age=60` and `s-maxage=60, stale-while-revalidate=300` instead, so a recovery isn't held back by the edge cache.
-- `/api/health` reports `mode`, `scoreVersion`, `version`, whether `kv` and `githubToken` are configured (never their values), and `cacheEntries` (this instance's in-memory cache size). `?deep=true` adds a KV `PING` round-trip as `kvPing` — opt-in, so an uptime monitor polling the plain endpoint isn't paged by a KV outage.
+- `/api/health` reports `mode`, `scoreVersion`, `version`, whether `kv`, `githubToken` and `solvedacCredentials` (the solved.ac client ID and secret, configured only as a pair) are configured (never their values), and `cacheEntries` (this instance's in-memory cache size). `?deep=true` adds a KV `PING` round-trip as `kvPing` — opt-in, so an uptime monitor polling the plain endpoint isn't paged by a KV outage.
 
 ## Fixture mode vs live mode
 
@@ -121,7 +121,7 @@ CLI도 같은 이름을 플래그로 받습니다: `codemaru generate --github <
 
 - 잘못된 입력에는 **HTTP 200으로 보이는 SVG 에러 카드**를 반환합니다(`X-Codemaru-Error: true` 헤더와 `Cache-Control: no-store` 포함). GitHub 이미지 프록시가 깨진 이미지 대신 에러를 렌더링하도록 하기 위함입니다. `summary.json`은 4xx/5xx 상태와 함께 구조화된 `{ "error": ... }`를 반환합니다.
 - 카드는 `Cache-Control: public, max-age=300`와 함께 `CDN-Cache-Control` / `Vercel-CDN-Cache-Control` `s-maxage=3600, stale-while-revalidate=86400`, 그리고 `ETag`를 보냅니다. degrade된 응답(실패한 플랫폼이 있거나, 장애 중 stale 폴백으로 서빙된 경우)에는 대신 `max-age=60`과 `s-maxage=60, stale-while-revalidate=300`을 보냅니다. 플랫폼이 복구됐는데도 엣지 캐시 때문에 degrade된 카드가 계속 나가는 일을 막기 위함입니다.
-- `/api/health`는 `mode`, `scoreVersion`, `version`, `kv`와 `githubToken`의 설정 여부(값은 절대 노출하지 않습니다), `cacheEntries`(이 인스턴스의 인메모리 캐시 크기)를 보고합니다. `?deep=true`를 붙이면 KV `PING` 왕복 결과를 `kvPing`으로 추가합니다. 옵트인이라서, 기본 엔드포인트만 폴링하는 업타임 모니터가 KV 장애로 알림을 받는 일은 없습니다.
+- `/api/health`는 `mode`, `scoreVersion`, `version`, `kv`, `githubToken`, `solvedacCredentials`(solved.ac 클라이언트 ID와 시크릿이 둘 다 있어야 configured)의 설정 여부(값은 절대 노출하지 않습니다), `cacheEntries`(이 인스턴스의 인메모리 캐시 크기)를 보고합니다. `?deep=true`를 붙이면 KV `PING` 왕복 결과를 `kvPing`으로 추가합니다. 옵트인이라서, 기본 엔드포인트만 폴링하는 업타임 모니터가 KV 장애로 알림을 받는 일은 없습니다.
 
 ## Fixture 모드 vs Live 모드
 

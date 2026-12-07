@@ -18,7 +18,7 @@ from codemaru.core.tier import compute_tier
 from codemaru.models.score import Axis, AxisScores, NormalizedScores
 from codemaru.models.snapshot import GitHubSnapshot, JudgeView, SnapshotBundle
 
-SCORE_VERSION = "0.5.0"
+SCORE_VERSION = "0.6.0"
 
 # Overall-score axis weights (mirrors the documented formula).
 AXIS_WEIGHTS: dict[Axis, float] = {
@@ -89,21 +89,33 @@ def _algo_depth(judges: list[JudgeView]) -> float:
     """Algorithmic problem-solving depth from judges (0 when none present).
 
     Rating evidence (BOJ tier vs LeetCode contest) is the BEST across judges
-    (max, counted only when > 0); hard-problem volume is SUMMED. Adding a judge
-    never lowers it. Each platform's own formula lives in its ``judge_view()``.
+    (max, counted only when > 0); hard-problem volume is SUMMED. Each platform's
+    own formula lives in its ``judge_view()``.
+
+    A judge can have solves but an unknown hard volume (``None``: solved.ac v4
+    and JungOl publish no difficulty distribution). The known sum is then only a
+    lower bound on the real one, so blending it in as if it were complete would
+    let a few LeetCode hards drag a high BOJ tier down. In that case the result
+    is the better of the rating evidence alone and the usual blend, i.e. the
+    hard component counts only when it raises the score. When every hard volume
+    is known the formula is exactly the original one.
     """
     usable = [j for j in judges if j.usable]
     components: list[tuple[float, float]] = []
 
     ratings = [j.rating_evidence for j in usable if j.rating_evidence is not None]
-    if ratings and max(ratings) > 0:
-        components.append((max(ratings), 0.5))
+    rating = max(ratings) if ratings else 0.0
+    if rating > 0:
+        components.append((rating, 0.5))
 
-    hard = sum(j.hard_volume for j in usable)
+    hard = sum(j.hard_volume for j in usable if j.hard_volume is not None)
     if hard > 0:
         components.append((log_score(hard, 400), 0.5))
 
-    return weighted_average(components)
+    blended = weighted_average(components)
+    if any(j.hard_volume is None for j in usable):
+        return max(round_to(rating, 1), blended)
+    return blended
 
 
 def _project_depth(gh: GitHubSnapshot | None) -> float:

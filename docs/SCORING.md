@@ -4,7 +4,7 @@
 
 This is a from-scratch walkthrough of the scoring pipeline, using a real profile (`bnbong`) as the example. 
 
-Numbers are a point-in-time snapshot (`scoreVersion` 0.5.0) and change with live data.
+Numbers are a point-in-time snapshot (`scoreVersion` 0.6.0) and change with live data. The example was taken while solved.ac still published the solved-by-difficulty distribution; see *When the distribution is unknown* under Depth for how today's snapshots are scored.
 
 > Scores summarize **public activity**, not an absolute skill rating.
 
@@ -126,6 +126,12 @@ $$P_{\text{algo}}=20.0+11.6=\mathbf{31.6}$$
 
 (*hard-weighted solves* counts harder problems more: gold ×0.3, platinum ×1, diamond ×2, ruby ×3. bnbong has 10 gold → $10\times0.3=3.0$.)
 
+**When the distribution is unknown.** solved.ac API v4 publishes no solved-by-difficulty distribution, and JungOl's public pages no longer carry the solved history. For those snapshots the bands are *unknown*, not zero: `/api/summary.json` keeps the `difficulty` object (zero-filled) and adds `difficultyAvailable: false`. Reading the zeros as "no hard solves" would let a few LeetCode hards drag a high tier down, because the hard component would be tiny and averaged in. So whenever a judge with solves has an unknown distribution, the hard volume that *is* known counts only when it raises the result:
+
+$$P_{\text{algo}}=\max\big(\text{rating},\ 0.5\,\text{rating}+0.5\,\mathrm{logScore}(\text{known hard},400)\big)$$
+
+For example, BOJ Gold I (tier 15, rating evidence 50.0) with an unknown distribution plus 3 LeetCode hards would blend to $(50.0+23.1)/2=36.6$; it now scores $\max(50.0,36.6)=50.0$, the tier alone. When the known hard volume outweighs the rating (say 300 LeetCode hards), the usual blend still applies. When every distribution is known, the table above is the whole formula and nothing changes. A snapshot with an unknown distribution is still `ok`: the gap is a permanent property of the source, not a failed fetch, so it neither marks the card as partial data nor shortens how long the card is cached.
+
 **Pillar B — representative project** ($P_{\text{project}}$, the single most-starred *owned* repo):
 
 | Signal | Raw | Normalized (`logScore`, saturation) | Weight | Contribution |
@@ -182,6 +188,7 @@ The overall score (53.0) lands in the Platinum band, and the confidence cap (Mas
 
 - Confidence scales with *verifiable solve volume / activity*, not platform count — linking a brand-new account with a handful of solves adds ~nothing.
 - GitHub confidence also credits a **standout owned project**, so a historically significant flagship isn't capped low just for being recently quiet.
+- A judge's factor depends only on its status and solved count, never on the difficulty distribution, so a structurally unknown distribution (an `ok` snapshot with `difficultyAvailable: false`) neither costs nor earns confidence.
 - A strong **single-source** profile (e.g. GitHub-only) can reach up to **Master**.
 - The top tier **Maru** is reserved for an all-round, multi-platform *pentagon*: deep across both open-source and algorithm activity.
 
@@ -234,7 +241,7 @@ public.
 
 실제 프로필(`bnbong`)을 예시로 점수 산정 파이프라인을 처음부터 따라갑니다. 
 
-수치는 특정 시점 스냅샷(`scoreVersion` 0.5.0)이며 실시간 데이터에 따라 바뀝니다.
+수치는 특정 시점 스냅샷(`scoreVersion` 0.6.0)이며 실시간 데이터에 따라 바뀝니다. 이 예시는 solved.ac가 난이도별 풀이 분포를 공개하던 시점에 수집했습니다. 현재 스냅샷을 계산하는 방식은 Depth 절의 *분포를 알 수 없을 때* 항목에서 설명합니다.
 
 > 점수는 **공개 활동**을 요약한 것이지 절대적인 실력 평가가 아닙니다.
 
@@ -354,6 +361,12 @@ $$P_{\text{algo}}=20.0+11.6=\mathbf{31.6}$$
 
 (*난이도 가중 풀이*는 어려운 문제에 더 큰 가중: gold ×0.3, platinum ×1, diamond ×2, ruby ×3. bnbong은 gold 10개 → $10\times0.3=3.0$.)
 
+**분포를 알 수 없을 때.** solved.ac API v4는 난이도별 풀이 분포를 공개하지 않고, 정올도 공개 페이지에서 풀이 이력을 제외했습니다. 따라서 이런 스냅샷에서 난이도 밴드 값은 0이 아니라 *알 수 없는* 값입니다. `/api/summary.json`은 `difficulty` 객체를 0으로 채운 형태로 유지하고, `difficultyAvailable: false`를 함께 내려줍니다. 이 0을 "어려운 문제를 풀지 않았다"는 뜻으로 해석하면 난이도 가중 풀이 성분이 아주 작게 계산되고, 그 값이 평균에 들어가서 LeetCode hard 몇 문제가 높은 티어의 점수를 오히려 낮춥니다. 그래서 풀이 기록이 있는데 분포를 알 수 없는 저지가 하나라도 있으면, 이미 알고 있는 난이도 가중 풀이는 결과를 높일 때만 반영합니다:
+
+$$P_{\text{algo}}=\max\big(\text{rating},\ 0.5\,\text{rating}+0.5\,\mathrm{logScore}(\text{known hard},400)\big)$$
+
+예를 들어 분포를 알 수 없는 백준 Gold I(티어 15, 레이팅 근거 50.0)에 LeetCode hard 3문제를 더하면, 기존 방식으로는 $(50.0+23.1)/2=36.6$이 됩니다. 이제는 $\max(50.0,36.6)=50.0$으로, 티어만으로 계산한 값이 그대로 유지됩니다. 알고 있는 난이도 가중 풀이가 레이팅보다 큰 경우(예: LeetCode hard 300문제)에는 지금도 기존 방식대로 두 값을 평균합니다. 모든 저지의 분포를 알고 있다면 위 표의 식만 적용되므로 점수가 바뀌지 않습니다. 분포를 알 수 없는 스냅샷도 상태는 `ok`입니다. 분포가 없는 것은 수집에 실패해서가 아니라 데이터 출처가 원래 제공하지 않기 때문이므로, 카드에 partial data 표시가 붙지 않고 캐시 유지 시간도 짧아지지 않습니다.
+
 **기둥 B — 대표 프로젝트** ($P_{\text{project}}$, 가장 stars가 많은 *소유* repo 1개):
 
 | 신호 | 원시값 | 정규화 (`logScore`, 포화) | 가중 | 기여 |
@@ -410,6 +423,7 @@ overall 점수(53.0)가 Platinum 구간에 들고, confidence 상한(Master)이 
 
 - Confidence는 플랫폼 *개수*가 아니라 *검증 가능한 풀이량/활동*에 비례합니다 — 방금 만든 몇 문제짜리 계정을 연결해도 거의 0입니다.
 - GitHub confidence는 **대표 소유 프로젝트**도 함께 반영합니다 — 역사적으로 의미 있는 대표작이 있으면 최근 활동이 잠잠해도 상한이 낮게 묶이지 않습니다.
+- 저지의 factor는 상태와 푼 문제 수로만 계산하고 난이도 분포는 사용하지 않습니다. 따라서 분포를 원래 알 수 없는 스냅샷(`difficultyAvailable: false`인 `ok` 스냅샷)이라고 해서 confidence가 깎이거나 늘어나지 않습니다.
 - 한 분야가 강한 **단일 출처** 프로필(예: GitHub만)도 **Master**까지 도달할 수 있습니다.
 - 최고 티어 **Maru**는 오픈소스와 알고리즘 양쪽 모두 깊은 **멀티플랫폼 오각형**에만 주어집니다.
 

@@ -119,6 +119,8 @@ jobs:
         with:
           github: ${{ github.repository_owner }}   # your GitHub username (auto-filled)
           boj: your-solvedac-handle                # optional
+          solvedac-client-id: ${{ secrets.SOLVEDAC_CLIENT_ID }}          # required when using boj
+          solvedac-client-secret: ${{ secrets.SOLVEDAC_CLIENT_SECRET }}  # required when using boj
           leetcode: your-leetcode-handle           # optional
           jungol: your-jungol-handle               # optional
           out: profile/codemaru.svg
@@ -143,12 +145,16 @@ Then embed the committed file anywhere in your README: `![codemaru](profile/code
 | `animate`      | `true`                 | embed the entrance animation (`false` for a static card) |
 | `out`          | `profile/codemaru.svg` | output path for the SVG                       |
 | `github-token` | `${{ github.token }}`  | auth token for reading data (**Optional**, the default workflow token is enough) |
+| `solvedac-client-id` | `""`             | solved.ac API v4 client id (required for `boj`; pass it from a repository secret) |
+| `solvedac-client-secret` | `""`         | solved.ac API v4 client secret (required for `boj`; pass it from a repository secret) |
 
 > **`github` is not `github-token`.** `github` takes a **GitHub username** — not a token.
 >
 > The `${{ github.repository_owner }}` in the example is a built-in GitHub variable that auto-resolves to the username of the owner of the repo the workflow runs in, so if you wrote it as in the example you don't need to change anything.
 >
 > `github-token`, by contrast, is the **auth token used to read data**. If you want the analysis to also cover **private repositories**, issue a PAT with private-repo read access, add it to your repository secrets, and pass it on `github-token` (see the table) — e.g. `github-token: ${{ secrets.YOUR_PAT }}`.
+>
+> **Using `boj` requires solved.ac app credentials.** solved.ac API v4 requires app credentials on every request. Register an app at backstage.solved.ac to get a client id and secret, add them to your repository secrets (e.g. `SOLVEDAC_CLIENT_ID`, `SOLVEDAC_CLIENT_SECRET`), and pass them on `solvedac-client-id` and `solvedac-client-secret`. If you use the card from the hosted site, codemaru.bnbong.com, there is nothing for you to configure.
 
 The Action wraps the `codemaru generate --github <user> --out <path>` CLI, so you can also run it locally with `uv run codemaru generate`.
 
@@ -162,7 +168,7 @@ The Action wraps the `codemaru generate --github <user> --out <path>` CLI, so yo
 | Impact          | stars, forks, followers, public repos (GitHub)                  |
 | Consistency     | active days, longest streak (GitHub)                            |
 | Problem Solving | solved counts (solved.ac + LeetCode + JungOl)                   |
-| Depth           | algorithmic depth (BOJ/LeetCode/JungOl) **or** a standout owned project (top-repo stars/forks), + language breadth |
+| Depth           | algorithmic depth (BOJ/LeetCode/JungOl; tier and rating when the difficulty distribution is unknown) **or** a standout owned project (top-repo stars/forks), + language breadth |
 
 ```
 overall (the number in the tier medallion) = 0.30*openSource + 0.20*problemSolving + 0.20*depth + 0.15*consistency + 0.15*impact

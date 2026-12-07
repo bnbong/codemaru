@@ -83,9 +83,14 @@ def async_session_factory(
         async def __aexit__(self, *_: Any) -> bool:
             return False
 
-        async def get(self, url: str, params: dict[str, Any] | None = None) -> FakeResponse:
+        async def get(
+            self,
+            url: str,
+            params: dict[str, Any] | None = None,
+            headers: dict[str, str] | None = None,
+        ) -> FakeResponse:
             if calls is not None:
-                calls.append(RecordedCall("GET", url, params=params))
+                calls.append(RecordedCall("GET", url, params=params, headers=headers))
             entry = self._routes[url]
             item = entry.pop(0) if isinstance(entry, list) else entry
             if isinstance(item, Exception):

@@ -551,6 +551,19 @@ def _judge_fetchers() -> dict[str, JudgeFetch]:
     }
 
 
+def _judge_credentials(key: str, settings: Settings) -> dict[str, Any]:
+    """Per-judge credential kwargs, passed only to the adapter that needs them.
+
+    solved.ac v4 requires app credentials on every request; the adapter itself
+    decides what an unset value means (no request, ``unavailable``)."""
+    if key == "solvedac":
+        return {
+            "client_id": settings.solvedac_client_id,
+            "client_secret": settings.solvedac_client_secret,
+        }
+    return {}
+
+
 def _assign_judge(bundle: SnapshotBundle, key: str, snapshot: JudgeSnapshot) -> None:
     """Store a judge snapshot on the bundle field named by its registry key."""
     setattr(bundle, key, snapshot)
@@ -624,11 +637,12 @@ async def _build_live(profile: ProfileInput, settings: Settings) -> CodemaruSumm
                 continue
             # Adapters without a shared client (solved.ac needs its own curl_cffi
             # session, since Cloudflare blocks httpx) take a timeout instead.
-            extra = (
+            extra: dict[str, Any] = (
                 {"client": client}
                 if platform.shared_client
                 else {"timeout": settings.adapter_timeout_seconds}
             )
+            extra.update(_judge_credentials(platform.key, settings))
             judge_handles[platform.key] = handle
             judge_tasks[platform.key] = asyncio.create_task(
                 fetch(handle, fetched_at=fetched_at, **extra)

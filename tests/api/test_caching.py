@@ -242,3 +242,36 @@ def test_only_a_real_missing_user_earns_the_long_not_found_ttl():
     for note in ("http 401", "http 403", "http 502", "request failed"):
         assert _ttl_for_github_note(note) == settings.negative_cache_ttl_seconds, note
     assert settings.not_found_cache_ttl_seconds > settings.negative_cache_ttl_seconds
+
+
+async def test_structurally_missing_distribution_gets_the_full_ttl_and_seeds_last_good(
+    live_mode: None, monkeypatch: pytest.MonkeyPatch
+):
+    # solved.ac v4 never publishes the solved-by-level distribution. That is a
+    # permanent property of the source, not an outage: the summary must be cached
+    # for the full TTL (not rebuilt every minute against solved.ac's rate limit)
+    # and must refresh the last-good store like any healthy build.
+    from codemaru.adapters.solvedac import parse_solvedac
+
+    async def v4_solvedac(handle: str, **_: Any) -> SolvedAcSnapshot:
+        profile = {"handle": handle, "tier": 15, "rating": 1500, "solvedCount": 600, "class": 4}
+        return parse_solvedac(profile, None, handle, _TS)
+
+    stale_writes: list[str] = []
+
+    async def spy_stale_write(key: str, value: str, ttl_seconds: float) -> None:
+        stale_writes.append(key)
+
+    monkeypatch.setattr(service, "fetch_github", _ok_github)
+    monkeypatch.setattr(service, "fetch_solvedac", v4_solvedac)
+    monkeypatch.setattr(service, "_stale_write", spy_stale_write)
+    ttls = _record_ttls(monkeypatch)
+    service.clear_cache()
+
+    summary = await service.get_summary(ProfileInput(github="octocat", boj="baek"))
+
+    assert summary.snapshots.solvedac is not None
+    assert summary.snapshots.solvedac.difficulty_available is False
+    assert summary.overall_status is PlatformStatus.OK
+    assert ttls == [get_settings().cache_ttl_seconds]
+    assert len(stale_writes) == 1

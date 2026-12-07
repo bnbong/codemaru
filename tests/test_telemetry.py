@@ -227,19 +227,25 @@ async def test_adapter_event_on_a_degraded_fetch(
 ):
     # A failure is exactly what the log is for; it must not be the silent path.
     from codemaru.adapters import solvedac
-    from codemaru.adapters.solvedac import SHOW_URL, fetch_solvedac
+    from codemaru.adapters.solvedac import fetch_solvedac, profile_url
     from tests.adapters.fakes import FakeResponse, async_session_factory
 
     monkeypatch.setattr(
-        solvedac, "AsyncSession", async_session_factory({SHOW_URL: FakeResponse(404, {})})
+        solvedac,
+        "AsyncSession",
+        async_session_factory({profile_url("ghost"): FakeResponse(404, {})}),
     )
-    await fetch_solvedac("ghost", fetched_at=_TS, timeout=5)
+    await fetch_solvedac(
+        "ghost", fetched_at=_TS, timeout=5, client_id="cid", client_secret="s3cr3t-value"
+    )
 
     (event,) = _events(capture, "adapter")
     assert event["platform"] == "solvedac"
     assert event["handle"] == "ghost"
     assert event["status"] == "unavailable"
-    assert event["note"] == "http 404"
+    assert event["note"] == "user not found"
+    # The client secret is a credential: it never reaches the log line.
+    assert "s3cr3t-value" not in capture.text
 
 
 # --- build event -------------------------------------------------------------

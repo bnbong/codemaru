@@ -101,7 +101,26 @@ async def _generate(args: argparse.Namespace) -> int:
             "check GITHUB_TOKEN and the handles you passed",
             file=sys.stderr,
         )
+        if getattr(args, "boj", None) and not _solvedac_configured():
+            # solved.ac v4 refuses every request without app credentials, so a
+            # --boj card can never be complete until they are set.
+            print(
+                "warning: --boj needs solved.ac API credentials; set "
+                "SOLVEDAC_CLIENT_ID and SOLVEDAC_CLIENT_SECRET",
+                file=sys.stderr,
+            )
     return 0
+
+
+def _solvedac_configured() -> bool:
+    """Whether both solved.ac app credentials are set (values never printed)."""
+    from codemaru.settings import get_settings
+
+    settings = get_settings()
+    return bool(
+        (settings.solvedac_client_id or "").strip()
+        and (settings.solvedac_client_secret or "").strip()
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

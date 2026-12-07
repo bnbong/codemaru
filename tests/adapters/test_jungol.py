@@ -1,8 +1,10 @@
 """JungOl adapter: the devalue decoder, the pure parser, and the fetch paths.
 
-Everything runs against payloads captured from jungol.co.kr on 2026-09-02 and
-saved under ``fixtures/`` — the format is a SvelteKit internal, so a real
-recording is the only honest regression guard. The single live test is marked
+Everything runs against payloads captured from jungol.co.kr and saved under
+``fixtures/``: the 2026-09-02 captures carry the ``stat`` solved-history node,
+and the ``*_v2`` captures from 2026-12-05 carry only the profile's
+``solvedCount``. The format is a SvelteKit internal, so a real recording is the
+only honest regression guard. The single live test is marked
 ``integration`` and is excluded from the default run.
 """
 
@@ -36,6 +38,9 @@ _RANKED_ID = 42058
 # jungol.co.kr/@hancom -> /account/152213: zero solves, and — the trap this
 # adapter has to survive — no `rank`/`tier`/`rv` keys at all.
 _UNRANKED_ID = 152213
+# jungol.co.kr/@bnbong -> /account/152002: a new-format payload with
+# `solvedCount: 0` and no rank keys.
+_ZERO_SOLVED_ID = 152002
 
 
 def _fixture(name: str) -> Any:
@@ -48,6 +53,16 @@ def _ranked() -> Any:
 
 def _unranked() -> Any:
     return _fixture("jungol_account_152213")
+
+
+# Captured 2026-12-05, after JungOl dropped the `/stat` node and added
+# `solvedCount` to the profile. The devalue `token` string is redacted.
+def _ranked_v2() -> Any:
+    return _fixture("jungol_account_42058_v2")  # /@jungol, 42 solved
+
+
+def _zero_v2() -> Any:
+    return _fixture("jungol_account_152002_v2")  # /@bnbong, 0 solved
 
 
 # The handle -> account-id step, as jungol.co.kr really answers it.
@@ -199,6 +214,88 @@ def test_parse_account_without_a_stat_node_is_partial():
     assert snap.note == "solved history unavailable"
     assert snap.tier == 7  # profile metrics survive
     assert snap.solved_count == 0
+    assert snap.difficulty_available is False
+
+
+def test_new_format_fixtures_really_lack_the_stat_node():
+    # Guards the assumption the solvedCount tests below rest on: by 2026-12 the
+    # live payload dropped the `/stat` node and moved the count onto the profile.
+    for payload, account_id in ((_ranked_v2(), _RANKED_ID), (_zero_v2(), _ZERO_SOLVED_ID)):
+        decoded = decode_payload(payload)
+        assert f"$/account/{account_id}/stat" not in decoded
+        assert "solvedCount" in decoded[f"$/account/{account_id}"]["data"]
+
+
+def test_parse_account_reads_solved_count_from_the_profile_when_stat_is_gone():
+    snap = parse_account(decode_payload(_ranked_v2()), "jungol", _TS)
+    assert snap.handle == "jungol"
+    assert snap.account_id == _RANKED_ID
+    assert (snap.tier, snap.rating, snap.rank) == (7, 333, 5059)
+    assert snap.solved_count == 42
+    # The count is known but the per-problem tiers are not. That is how the
+    # site works now rather than a failed read, so the snapshot is ok and flags
+    # the zero-filled bands as unknown instead of claiming them.
+    assert snap.status is PlatformStatus.OK
+    assert snap.note is None
+    assert snap.difficulty_available is False
+    assert snap.judge_view().hard_volume is None
+    d = snap.difficulty
+    assert (d.bronze, d.silver, d.gold, d.platinum, d.diamond, d.ruby) == (0, 0, 0, 0, 0, 0)
+
+
+def test_parse_account_zero_solved_count_without_stat_is_ok():
+    # Nothing solved means there is no distribution to miss.
+    snap = parse_account(decode_payload(_zero_v2()), "bnbong", _TS)
+    assert snap.status is PlatformStatus.OK
+    assert snap.note is None
+    assert snap.difficulty_available is True
+    assert snap.handle == "bnbong"
+    assert snap.account_id == _ZERO_SOLVED_ID
+    assert (snap.tier, snap.rating, snap.rank, snap.solved_count) == (0, 0, 0, 0)
+
+
+def test_parse_account_prefers_the_stat_history_over_solved_count():
+    # When both are present the history wins: it also yields the distribution.
+    decoded = decode_payload(_ranked())
+    decoded[f"$/account/{_RANKED_ID}"]["data"]["solvedCount"] = 3
+    snap = parse_account(decoded, "jungol", _TS)
+    assert snap.status is PlatformStatus.OK
+    assert snap.solved_count == 70
+    assert snap.difficulty_available is True
+
+
+def test_parse_account_falls_back_to_solved_count_when_stat_is_malformed():
+    decoded = {
+        "$/account/1": {"data": {"handle": "odd", "id": 1, "solvedCount": 9}},
+        "$/account/1/stat": {"data": {"solved": "not-a-list"}},
+    }
+    snap = parse_account(decoded, "odd", _TS)
+    assert snap.solved_count == 9
+    assert snap.status is PlatformStatus.OK
+    assert snap.note is None
+    assert snap.difficulty_available is False
+
+
+@pytest.mark.parametrize("bad", [None, "nope", [1]], ids=["null", "string", "list"])
+def test_parse_account_unreadable_solved_count_is_solved_history_unavailable(bad: object):
+    # A solvedCount that can't be read is no better than an absent one.
+    decoded = {"$/account/1": {"data": {"handle": "odd", "id": 1, "solvedCount": bad}}}
+    snap = parse_account(decoded, "odd", _TS)
+    assert snap.status is PlatformStatus.PARTIAL
+    assert snap.note == "solved history unavailable"
+    assert snap.solved_count == 0
+
+
+async def test_fetch_jungol_new_format_end_to_end():
+    # The 2026-12 lookup answers an absolute "/account/<id>" location.
+    lookup = {"type": "redirect", "status": 307, "location": f"/account/{_ZERO_SOLVED_ID}"}
+    handler, seen = _routes(lookup=_json(lookup), account=_json(_zero_v2()))
+    async with _client(handler) as client:
+        snap = await fetch_jungol("bnbong", fetched_at=_TS, client=client)
+
+    assert snap.status is PlatformStatus.OK
+    assert snap.account_id == _ZERO_SOLVED_ID
+    assert seen == [handle_url("bnbong"), account_url(_ZERO_SOLVED_ID)]
 
 
 def test_parse_account_clamps_and_defends_against_odd_field_types():
@@ -493,7 +590,11 @@ async def test_fetch_jungol_live():
     async with build_client(10.0) as client:
         snap = await fetch_jungol("jungol", fetched_at=datetime.now(UTC), client=client)
 
+    # The live site no longer sends the solved history, so an account with
+    # solves reads as ok with the distribution flagged unknown.
     assert snap.status is PlatformStatus.OK
+    assert snap.note is None
+    assert snap.difficulty_available is False
     assert snap.handle == "jungol"
     assert snap.account_id == _RANKED_ID
     assert snap.solved_count > 0

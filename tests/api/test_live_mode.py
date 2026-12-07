@@ -362,3 +362,78 @@ def test_live_jungol_gets_its_own_cache_key_segment(
     # Handles are joined in registry order and always emitted, even when unset.
     assert without.endswith("octocat|||")
     assert with_jungol.endswith("octocat|||jo")
+
+
+def test_live_solvedac_receives_client_credentials_from_settings(
+    client: TestClient, live_mode: None, monkeypatch: pytest.MonkeyPatch
+):
+    # solved.ac v4 needs an app's x-client-id / x-client-secret on every request;
+    # the service reads them from settings and hands them to that adapter only.
+    from codemaru.settings import get_settings
+
+    monkeypatch.setenv("SOLVEDAC_CLIENT_ID", "cid-123")
+    monkeypatch.setenv("SOLVEDAC_CLIENT_SECRET", "secret-456")
+    get_settings.cache_clear()
+
+    seen: dict[str, dict[str, Any]] = {}
+
+    async def ok_github(login: str, **_: Any) -> GitHubSnapshot:
+        return _github(login)
+
+    async def spy_solvedac(handle: str, **kwargs: Any) -> SolvedAcSnapshot:
+        seen["solvedac"] = kwargs
+        return SolvedAcSnapshot(
+            status=PlatformStatus.OK,
+            fetched_at=_TS,
+            handle=handle,
+            tier=12,
+            rating=1200,
+            solved_count=600,
+            class_level=4,
+        )
+
+    async def spy_leetcode(username: str, **kwargs: Any) -> LeetCodeSnapshot:
+        seen["leetcode"] = kwargs
+        return LeetCodeSnapshot(
+            status=PlatformStatus.OK,
+            fetched_at=_TS,
+            username=username,
+            solved=LeetCodeSolved(easy=1, medium=1, hard=1),
+        )
+
+    monkeypatch.setattr(service, "fetch_github", ok_github)
+    monkeypatch.setattr(service, "fetch_solvedac", spy_solvedac)
+    monkeypatch.setattr(service, "fetch_leetcode", spy_leetcode)
+
+    res = client.get(
+        "/api/summary.json", params={"github": "octocat", "boj": "baek", "leetcode": "lc"}
+    )
+    assert res.status_code == 200
+    assert seen["solvedac"]["client_id"] == "cid-123"
+    assert seen["solvedac"]["client_secret"] == "secret-456"
+    # Other judges never see solved.ac's credentials.
+    assert "client_id" not in seen["leetcode"]
+    assert "client_secret" not in seen["leetcode"]
+    # Nor does the public summary.
+    assert "secret-456" not in res.text
+
+
+def test_live_solvedac_credentials_default_to_none(
+    client: TestClient, live_mode: None, monkeypatch: pytest.MonkeyPatch
+):
+    seen: dict[str, Any] = {}
+
+    async def ok_github(login: str, **_: Any) -> GitHubSnapshot:
+        return _github(login)
+
+    async def spy_solvedac(handle: str, **kwargs: Any) -> SolvedAcSnapshot:
+        seen.update(kwargs)
+        return _dead_solvedac_snapshot(handle)
+
+    monkeypatch.setattr(service, "fetch_github", ok_github)
+    monkeypatch.setattr(service, "fetch_solvedac", spy_solvedac)
+
+    client.get("/api/summary.json", params={"github": "octocat", "boj": "baek"})
+    # conftest blanks both env vars; the adapter decides what "unset" means.
+    assert not seen["client_id"]
+    assert not seen["client_secret"]

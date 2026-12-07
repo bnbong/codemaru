@@ -15,8 +15,9 @@ means, in order:
 3. ``service._judge_fetchers()`` and ``service._JUDGE_UNAVAILABLE`` — a key
    missing from the first is silently never fetched; missing from the second it
    raises the moment the card-build budget cuts that judge short;
-4. the public query contract: ``web/query.parse_request`` (its ``supplied``
-   dict and signature) and the query parameters of ``/api/card.svg``,
+4. the public query contract: ``web/query.validate_request`` (its ``supplied``
+   dict and signature), the matching signature of ``web/query.parse_request``,
+   and the query parameters of ``/api/card.svg``,
    ``/api/summary.json`` and ``/`` in ``web/routes.py``;
 5. the other front doors: ``cli.py``, ``action.yml``, ``templates/index.html``
    and ``static/generator.js``;

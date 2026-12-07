@@ -41,6 +41,14 @@ inputs:
     description: "Token used to read public GitHub data. Defaults to the workflow token."
     required: false
     default: ${{ github.token }}
+  solvedac-client-id:
+    description: "solved.ac API v4 client ID (register an app at backstage.solved.ac). Required for the boj input; pass it from a repository secret."
+    required: false
+    default: ""
+  solvedac-client-secret:
+    description: "solved.ac API v4 client secret. Required for the boj input; pass it from a repository secret."
+    required: false
+    default: ""
   python-version:
     description: "Python version used to run the generator."
     required: false
@@ -77,6 +85,8 @@ runs:
       env:
         FIXTURE_MODE: "false"
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        SOLVEDAC_CLIENT_ID: ${{ inputs.solvedac-client-id }}
+        SOLVEDAC_CLIENT_SECRET: ${{ inputs.solvedac-client-secret }}
         IN_GITHUB: ${{ inputs.github }}
         IN_BOJ: ${{ inputs.boj }}
         IN_LEETCODE: ${{ inputs.leetcode }}
