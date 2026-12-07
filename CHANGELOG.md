@@ -5,50 +5,40 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-07
 
 ### Changed
 
-- **Judges with an unknown difficulty distribution are handled explicitly
-  (`SCORE_VERSION` 0.6.0).** solved.ac v4 and JungOl do not publish a
-  solved-by-difficulty distribution. Such a snapshot is `ok`, not `partial`,
-  and the solved.ac and JungOl snapshots in `/api/summary.json` gain a
-  `difficultyAvailable` field (when `false`, a zero in `difficulty` means
-  "unknown", not "none"). The card is kept for the normal cache time (1 hour).
-  When any judge has an unknown hard volume, Depth uses the larger of the
-  rating-evidence-only value and the existing blended value, so a handful of
-  LeetCode hards no longer drags down a score based on a BOJ tier. Scores of
-  profiles whose distribution data is complete do not change. The cache key
-  includes the score version, so the cache is refreshed once.
-- **Query validation no longer goes through exceptions.** The error messages of
-  `/api/summary.json`, `/api/card.svg` and `/` are built from a table of fixed
-  messages (addresses CodeQL `py/stack-trace-exposure`). Clients receive the
-  same messages as before.
+- **Algorithmic depth is the stronger of rating and hard-problem volume
+  (`SCORE_VERSION` 0.7.0).** The two signals used to be averaged, so linking a
+  judge or solving a first hard problem could lower Depth. Taking the larger
+  one means adding data never lowers Depth, the overall score or the tier. No
+  profile scores lower than before; profiles with both signals may rise.
+- **Judges with an unknown difficulty distribution are `ok`, not `partial`.**
+  solved.ac v4 and JungOl do not publish a solved-by-difficulty distribution.
+  Their snapshots in `/api/summary.json` gain a `difficultyAvailable` field,
+  and the card is cached for the normal hour.
+- **Query validation no longer goes through exceptions** (addresses CodeQL
+  `py/stack-trace-exposure`). Clients receive the same messages as before.
 
 ### Fixed
 
-- **BOJ / solved.ac is readable again.** solved.ac retired API v3 (every
-  request returns 410), so the adapter now uses v4,
-  `GET /api/v4/users/{handle}`. v4 needs app credentials on every request, so
+- **BOJ / solved.ac is readable again.** solved.ac retired API v3, so the
+  adapter now uses v4, which needs app credentials: set
   `SOLVEDAC_CLIENT_ID` / `SOLVEDAC_CLIENT_SECRET` (register an app at
-  backstage.solved.ac) must be set; without them no request is made and the
-  platform is `unavailable` / `not configured`. The GitHub Action gains
-  `solvedac-client-id` / `solvedac-client-secret` inputs, and the CLI reads the
-  same environment variables. `/api/health` reports `solvedacCredentials`
-  (configured/unconfigured).
-- **JungOl solved count showing 0.** JungOl dropped the solved-history (`stat`)
-  node from its account page data and put `solvedCount` in the profile. The
-  adapter now uses `solvedCount` when the history is absent.
+  backstage.solved.ac). Without them the platform is `unavailable` /
+  `not configured`. The GitHub Action gains `solvedac-client-id` /
+  `solvedac-client-secret` inputs, and `/api/health` reports
+  `solvedacCredentials`.
+- **JungOl solved count showing 0.** JungOl moved the count out of the
+  solved-history node; the adapter now reads the profile's `solvedCount`.
 
 ### Security
 
-- Upgraded Python dependencies: certifi 2026.11.20 (GHSA-6q48-6c7w-9gw2) and
-  anyio 4.16.0 (GHSA-82r6-8w77-94w6, GHSA-5p39-cfhj-2xmp, GHSA-3w57-8xmc-8v26),
-  plus fastapi 0.165.2, starlette 1.10.0, pydantic 2.14.4, curl-cffi 0.17.0 and
-  others. fonttools is pinned to 4.68.0 so static font instances stay
-  byte-identical.
-- Replaced the anonymous page token values in the JungOl test fixtures with
-  `redacted`.
+- Upgraded dependencies, including certifi 2026.11.20 (GHSA-6q48-6c7w-9gw2)
+  and anyio 4.16.0 (GHSA-82r6-8w77-94w6, GHSA-5p39-cfhj-2xmp,
+  GHSA-3w57-8xmc-8v26). fonttools stays pinned to 4.68.0.
+- Redacted the anonymous page token values in the JungOl test fixtures.
 
 ## [1.4.1] - 2026-11-03
 
@@ -451,6 +441,7 @@ self-contained, embeddable SVG summary card for GitHub profile READMEs.
   CONTRIBUTING guide, issue/PR templates, CI (ruff, mypy, pytest + coverage),
   release-drafter, and PR labeler.
 
+[1.5.0]: https://github.com/bnbong/codemaru/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/bnbong/codemaru/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/bnbong/codemaru/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/bnbong/codemaru/compare/v1.2.1...v1.3.0

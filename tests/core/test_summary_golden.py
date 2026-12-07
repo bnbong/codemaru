@@ -37,7 +37,7 @@ from codemaru.settings import get_settings
 UPDATE_COMMAND = "uv run python -m tests.core.test_summary_golden --update"
 
 # --- begin golden digest ---
-GOLDEN_DIGEST = "dd1bb730ebece4914e43659194a398450ab6aba966b26e5229169f87b8ff6313"
+GOLDEN_DIGEST = "58937c3bc24a87309339f6151491da0df8f97b560eb3562130ef2b44e1b0c95f"
 # --- end golden digest ---
 
 
@@ -73,7 +73,7 @@ def test_score_version_is_pinned():
     # change, and bumping the version is what stops a shared cache from serving
     # summaries scored by the previous engine (SCORE_VERSION is a cache-key
     # segment). Changing a formula without changing this line has to fail here.
-    assert SCORE_VERSION == "0.6.0"
+    assert SCORE_VERSION == "0.7.0"
 
 
 def test_cache_key_format_for_a_full_profile(monkeypatch: pytest.MonkeyPatch):
@@ -87,7 +87,7 @@ def test_cache_key_format_for_a_full_profile(monkeypatch: pytest.MonkeyPatch):
     get_settings.cache_clear()
 
     assert service._cache_key(DEMO_INPUT) == (
-        "summary:v0.6.0:local:fixture:codemaru-demo|codemaru_demo|codemaru_demo|codemaru_demo"
+        "summary:v0.7.0:local:fixture:codemaru-demo|codemaru_demo|codemaru_demo|codemaru_demo"
     )
 
 

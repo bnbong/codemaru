@@ -30,10 +30,10 @@ UPDATE_COMMAND = "uv run python -m tests.render.golden --update"
 
 GOLDEN = {
     # --- begin golden digests ---
-    "default": "b991a5ae94fee0367dcd9e6bc6e4ccc3769117be696fb78d101f70c8183caf06",
-    "dark": "3b70f794b4d7be0f1af1c836f9cef2c0a72a8fa1caf1a9f481bb0b9f3258ca9e",
-    "transparent": "544f79df5327143dbde14b1b10b9ab42a98edff73f5c43eb1e79d1831da3d0ae",
-    "compact": "d2d67456dadd43bc0dbe54b42545d8d2f374a5b1916afb36def14f34ea6bf696",
+    "default": "3f30d57ce6fcaa187b4c425675d0cfb4d467d55ad0bd1be8d12bd33b69fb06be",
+    "dark": "3789d70d616b17ca878b9942823df7fc073a253ca0bef1fa8970c0ad23f942ec",
+    "transparent": "e256f466a617deade25037408c1e429aa5120ed70b34cbfe67eb29cf6dcd8d6c",
+    "compact": "f31080eaf4c101bb3f60bdfb28fa4edbded1a1e5417cc3521993e18e67c5931d",
     "error": "eb77e88a6eb46326c6b527a584e26644ce0f624d39e767522bc173c7a8b487ca",
     # --- end golden digests ---
 }

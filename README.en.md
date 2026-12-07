@@ -168,11 +168,13 @@ The Action wraps the `codemaru generate --github <user> --out <path>` CLI, so yo
 | Impact          | stars, forks, followers, public repos (GitHub)                  |
 | Consistency     | active days, longest streak (GitHub)                            |
 | Problem Solving | solved counts (solved.ac + LeetCode + JungOl)                   |
-| Depth           | algorithmic depth (BOJ/LeetCode/JungOl; tier and rating when the difficulty distribution is unknown) **or** a standout owned project (top-repo stars/forks), + language breadth |
+| Depth           | algorithmic depth (the stronger of tier/rating and hard-problem volume across BOJ/LeetCode/JungOl) **or** a standout owned project (top-repo stars/forks), + language breadth |
 
 ```
 overall (the number in the tier medallion) = 0.30*openSource + 0.20*problemSolving + 0.20*depth + 0.15*consistency + 0.15*impact
 ```
+
+Problem Solving sums solves across judges and Depth takes the stronger of the judge signals, so linking another judge or solving more problems never lowers your scores.
 
 Confidence scales with each platform's **verifiable solve volume** (not merely whether an account exists), weighted by source trust — so linking a brand-new account with a handful of solves never inflates your tier.
 

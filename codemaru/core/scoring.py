@@ -18,7 +18,7 @@ from codemaru.core.tier import compute_tier
 from codemaru.models.score import Axis, AxisScores, NormalizedScores
 from codemaru.models.snapshot import GitHubSnapshot, JudgeView, SnapshotBundle
 
-SCORE_VERSION = "0.6.0"
+SCORE_VERSION = "0.7.0"
 
 # Overall-score axis weights (mirrors the documented formula).
 AXIS_WEIGHTS: dict[Axis, float] = {
@@ -88,34 +88,35 @@ def _problem_solving(judges: list[JudgeView]) -> float:
 def _algo_depth(judges: list[JudgeView]) -> float:
     """Algorithmic problem-solving depth from judges (0 when none present).
 
-    Rating evidence (BOJ tier vs LeetCode contest) is the BEST across judges
-    (max, counted only when > 0); hard-problem volume is SUMMED. Each platform's
-    own formula lives in its ``judge_view()``.
+    Two signals, each of which can prove depth on its own:
 
-    A judge can have solves but an unknown hard volume (``None``: solved.ac v4
-    and JungOl publish no difficulty distribution). The known sum is then only a
-    lower bound on the real one, so blending it in as if it were complete would
-    let a few LeetCode hards drag a high BOJ tier down. In that case the result
-    is the better of the rating evidence alone and the usual blend, i.e. the
-    hard component counts only when it raises the score. When every hard volume
-    is known the formula is exactly the original one.
+    - rating evidence (BOJ tier, LeetCode contest, JungOl tier): the BEST
+      across judges;
+    - hard-problem volume: SUMMED across judges, saturated by ``log_score``.
+
+    The result is the stronger of the two. Up to 0.6.0 they were averaged, each
+    only when present, which broke monotonicity: linking a low-tier judge to a
+    hard-volume profile, or solving the first hard problem on a rating-only
+    profile, added a weak component to the average and LOWERED depth. ``max``
+    is the smallest formula that is monotone in both signals and leaves every
+    single-signal profile where it was, so it also never scores anyone below
+    the old average.
+
+    A judge with solves but an unknown hard volume (``None``: solved.ac v4 and
+    JungOl publish no difficulty distribution) adds nothing to the sum. The
+    known sum is then a lower bound on the real one, which ``max`` handles
+    without a special case: an underestimated signal can never pull the other
+    one down. Each platform's own formula lives in its ``judge_view()``.
     """
     usable = [j for j in judges if j.usable]
-    components: list[tuple[float, float]] = []
 
     ratings = [j.rating_evidence for j in usable if j.rating_evidence is not None]
-    rating = max(ratings) if ratings else 0.0
-    if rating > 0:
-        components.append((rating, 0.5))
+    rating = max(ratings, default=0.0)
 
     hard = sum(j.hard_volume for j in usable if j.hard_volume is not None)
-    if hard > 0:
-        components.append((log_score(hard, 400), 0.5))
+    hard_score = log_score(hard, 400)
 
-    blended = weighted_average(components)
-    if any(j.hard_volume is None for j in usable):
-        return max(round_to(rating, 1), blended)
-    return blended
+    return round_to(max(rating, hard_score), 1)
 
 
 def _project_depth(gh: GitHubSnapshot | None) -> float:

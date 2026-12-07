@@ -168,11 +168,13 @@ jobs:
 | Impact          | 스타, 포크, 팔로워, 공개 repo (GitHub)                          |
 | Consistency     | 활동한 날, 최장 연속 기록 (GitHub)                              |
 | Problem Solving | 푼 문제 수 (solved.ac + LeetCode + JungOl)                      |
-| Depth           | 알고리즘 깊이(BOJ/LeetCode/JungOl, 난이도 분포를 알 수 없으면 티어·레이팅 기준) **또는** 대표 프로젝트(소유 repo 최다 stars/forks), + 언어 다양성 |
+| Depth           | 알고리즘 깊이(BOJ/LeetCode/JungOl의 티어·레이팅과 hard 풀이량 중 강한 쪽) **또는** 대표 프로젝트(소유 repo 최다 stars/forks), + 언어 다양성 |
 
 ```
 점수 계산(티어 가운데 표시된 숫자) = 0.30*openSource + 0.20*problemSolving + 0.20*depth + 0.15*consistency + 0.15*impact
 ```
+
+Problem Solving은 저지별 풀이 수를 합산하고 Depth는 저지 신호 중 강한 쪽을 쓰기 때문에, 저지를 하나 더 연결하거나 문제를 더 풀어도 점수가 내려가지 않습니다.
 
 신뢰도(confidence)는 각 플랫폼의 **검증 가능한 풀이량**(플랫폼 별 계정 존재 여부X)에 비례하며, 출처 신뢰도로 가중됩니다. 그래서 방금 만든 몇 문제짜리 계정을 연결해도 티어가 부풀려지지 않습니다.
 

@@ -8,7 +8,7 @@ are not zero, they are unknown. These tests pin the contract that follows:
   read), and exposes ``difficultyAvailable: false`` on the wire;
 - the judge's hard volume is ``None`` (unknown), never ``0.0``;
 - Depth with an unknown judge never drops below what the rating evidence alone
-  gives, while complete-data profiles score exactly as they did before;
+  gives, and no profile scores below the pre-0.7.0 averaging formula;
 - confidence does not depend on the distribution at all.
 """
 
@@ -82,7 +82,7 @@ def _leetcode(hard: int, rating: int | None = None) -> LeetCodeSnapshot:
 
 
 def _legacy_algo_depth(judges: list[JudgeView]) -> float:
-    """The 0.5.0 formula, for views whose hard volume is fully known."""
+    """The 0.5.0 average, for views whose hard volume is fully known."""
     usable = [j for j in judges if j.usable]
     components: list[tuple[float, float]] = []
     ratings = [j.rating_evidence for j in usable if j.rating_evidence is not None]
@@ -149,12 +149,11 @@ def test_a_few_leetcode_hards_do_not_drag_an_unknown_boj_depth_down():
 
 def test_known_hard_volume_still_counts_when_it_beats_the_rating():
     # Known hard volume is a lower bound on the true total, so when it already
-    # outweighs the rating, the usual blend applies.
+    # outweighs the rating, it is the score (the stronger signal wins).
     views = [_boj_unknown(tier=8).judge_view(), _leetcode(hard=300).judge_view()]
     rating_only = _algo_depth(views[:1])
-    blended = weighted_average([(rating_only, 0.5), (log_score(300, 400), 0.5)])
-    assert _algo_depth(views) == blended
-    assert blended > rating_only
+    assert _algo_depth(views) == log_score(300, 400)
+    assert _algo_depth(views) > rating_only
 
 
 def test_unknown_only_profile_scores_on_rating_alone():
@@ -173,10 +172,12 @@ def test_unknown_only_profile_scores_on_rating_alone():
     ],
     ids=["demo", "solvedac", "leetcode", "jungol", "solvedac+lc", "lc-no-hard"],
 )
-def test_complete_data_depth_is_unchanged(bundle: SnapshotBundle):
+def test_complete_data_depth_never_drops_below_the_old_average(bundle: SnapshotBundle):
+    # 0.7.0 replaced the average with the stronger of the two signals, so a
+    # profile with both can only move up, and one with a single signal stays put.
     judges = bundle.judges()
     assert all(j.hard_volume is not None for j in judges)
-    assert _algo_depth(judges) == _legacy_algo_depth(judges)
+    assert _algo_depth(judges) >= _legacy_algo_depth(judges)
 
 
 @pytest.mark.parametrize(

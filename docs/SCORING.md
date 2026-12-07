@@ -4,7 +4,7 @@
 
 This is a from-scratch walkthrough of the scoring pipeline, using a real profile (`bnbong`) as the example. 
 
-Numbers are a point-in-time snapshot (`scoreVersion` 0.6.0) and change with live data. The example was taken while solved.ac still published the solved-by-difficulty distribution; see *When the distribution is unknown* under Depth for how today's snapshots are scored.
+Numbers are a point-in-time snapshot, recomputed with `scoreVersion` 0.7.0, and change with live data. The example was taken while solved.ac still published the solved-by-difficulty distribution; see *When the distribution is unknown* under Depth for how today's snapshots are scored.
 
 > Scores summarize **public activity**, not an absolute skill rating.
 
@@ -113,24 +113,22 @@ $$\text{ProblemSolving}=\mathrm{logScore}(\underbrace{229}_{\text{BOJ}}+\underbr
 
 ### Depth (axis weight 0.20)
 
-Depth is the **deeper of two pillars**, plus a small breadth bonus. Each pillar is itself a weighted average.
+Depth is the **deeper of two pillars**, plus a small breadth bonus.
 
-**Pillar A — algorithmic depth** ($P_{\text{algo}}$):
+**Pillar A — algorithmic depth** ($P_{\text{algo}}$) is the **stronger of two signals**, either of which can prove depth on its own:
 
-| Signal | Raw | Normalized | Weight | Contribution |
-| --- | --- | --- | --- | --- |
-| BOJ tier | 12 | 40.0 (`linScore`, $m=30$) | 0.50 | 20.0 |
-| hard-weighted solves | 3.0 | 23.1 (`logScore`, $s=400$) | 0.50 | 11.6 |
+| Signal | Raw | Normalized |
+| --- | --- | --- |
+| rating evidence (best across judges; here the BOJ tier) | 12 | 40.0 (`linScore`, $m=30$) |
+| hard-weighted solves (summed across judges) | 3.0 | 23.1 (`logScore`, $s=400$) |
 
-$$P_{\text{algo}}=20.0+11.6=\mathbf{31.6}$$
+$$P_{\text{algo}}=\max(\text{rating},\ \text{hard})=\max(40.0,23.1)=\mathbf{40.0}$$
 
-(*hard-weighted solves* counts harder problems more: gold ×0.3, platinum ×1, diamond ×2, ruby ×3. bnbong has 10 gold → $10\times0.3=3.0$.)
+(*hard-weighted solves* counts harder problems more: gold ×0.3, platinum ×1, diamond ×2, ruby ×3. bnbong has 10 gold → $10\times0.3=3.0$. A LeetCode hard counts 1.)
 
-**When the distribution is unknown.** solved.ac API v4 publishes no solved-by-difficulty distribution, and JungOl's public pages no longer carry the solved history. For those snapshots the bands are *unknown*, not zero: `/api/summary.json` keeps the `difficulty` object (zero-filled) and adds `difficultyAvailable: false`. Reading the zeros as "no hard solves" would let a few LeetCode hards drag a high tier down, because the hard component would be tiny and averaged in. So whenever a judge with solves has an unknown distribution, the hard volume that *is* known counts only when it raises the result:
+**Why a max and not an average.** Up to `scoreVersion` 0.6.0 the two signals were averaged, each only when present. That made Depth able to go *down* when you added data: an unrated LeetCode account with 260 hards scored 92.8 on hard volume alone, and linking a Bronze I BOJ account (rating evidence 16.7) averaged it down to 54.8; in the other direction, a rated account with no hard solves lost points on its first hard solve. The max fixes both. Among all formulas that never decrease when either signal grows and that keep every single-signal profile at its old score, the max gives the lowest value for every input, so it is the least inflationary fix, and no profile scores lower than under the old average. A profile with both signals moves up by at most half the gap between them.
 
-$$P_{\text{algo}}=\max\big(\text{rating},\ 0.5\,\text{rating}+0.5\,\mathrm{logScore}(\text{known hard},400)\big)$$
-
-For example, BOJ Gold I (tier 15, rating evidence 50.0) with an unknown distribution plus 3 LeetCode hards would blend to $(50.0+23.1)/2=36.6$; it now scores $\max(50.0,36.6)=50.0$, the tier alone. When the known hard volume outweighs the rating (say 300 LeetCode hards), the usual blend still applies. When every distribution is known, the table above is the whole formula and nothing changes. A snapshot with an unknown distribution is still `ok`: the gap is a permanent property of the source, not a failed fetch, so it neither marks the card as partial data nor shortens how long the card is cached.
+**When the distribution is unknown.** solved.ac API v4 publishes no solved-by-difficulty distribution, and JungOl's public pages no longer carry the solved history. For those snapshots the bands are *unknown*, not zero: `/api/summary.json` keeps the `difficulty` object (zero-filled) and adds `difficultyAvailable: false`. Such a judge adds nothing to the hard-weighted sum, so the sum that *is* known is a lower bound on the real one. Because $P_{\text{algo}}$ is a max, an underestimated hard volume can never drag the rating down, and no special case is needed. For example, BOJ Gold I (tier 15, rating evidence 50.0) with an unknown distribution plus 3 LeetCode hards scores $\max(50.0,23.1)=50.0$, the tier alone; with 300 LeetCode hards instead it scores $\max(50.0,95.2)=95.2$. A snapshot with an unknown distribution is still `ok`: the gap is a permanent property of the source, not a failed fetch, so it neither marks the card as partial data nor shortens how long the card is cached.
 
 **Pillar B — representative project** ($P_{\text{project}}$, the single most-starred *owned* repo):
 
@@ -145,9 +143,9 @@ $$P_{\text{project}}=29.8+4.7=\mathbf{34.5}$$
 
 The two pillars combine as a **max** (either alone can reach 100), and breadth only fills the *leftover headroom* (at most +15%), so a weak signal never drags a strong one down:
 
-$$\text{primary}=\max(P_{\text{algo}},P_{\text{project}})=\max(31.6,34.5)=34.5$$
+$$\text{primary}=\max(P_{\text{algo}},P_{\text{project}})=\max(40.0,34.5)=40.0$$
 
-$$\text{Depth}=\text{primary}+(100-\text{primary})\times 0.15\times\frac{\text{breadth}}{100}=34.5+(100-34.5)\times 0.15\times 1.0\approx\mathbf{44.3}$$
+$$\text{Depth}=\text{primary}+(100-\text{primary})\times 0.15\times\frac{\text{breadth}}{100}=40.0+(100-40.0)\times 0.15\times 1.0=\mathbf{49.0}$$
 
 ### Overall
 
@@ -155,7 +153,7 @@ Blend the five axes by their weights:
 
 $$\text{overall}=0.30O+0.20P+0.20D+0.15C+0.15I$$
 
-$$=0.30(61.8)+0.20(69.6)+0.20(44.3)+0.15(22.9)+0.15(55.3)=\mathbf{53.0}$$
+$$=0.30(61.8)+0.20(69.6)+0.20(49.0)+0.15(22.9)+0.15(55.3)=\mathbf{54.0}$$
 
 ### Confidence and the tier cap
 
@@ -180,9 +178,9 @@ A confidence of **0.763** opens the cap up to **Master**.
 
 ### Final tier
 
-$$\text{tier}=\min(\underbrace{\text{Platinum}}_{\text{score }53.0\in[53,65)}, \underbrace{\text{Master}}_{\text{confidence cap}})=\textbf{Platinum}$$
+$$\text{tier}=\min(\underbrace{\text{Platinum}}_{\text{score }54.0\in[53,65)}, \underbrace{\text{Master}}_{\text{confidence cap}})=\textbf{Platinum}$$
 
-The overall score (53.0) lands in the Platinum band, and the confidence cap (Master) is higher, so it doesn't pull the tier down. **bnbong → Platinum.**
+The overall score (54.0) lands in the Platinum band, and the confidence cap (Master) is higher, so it doesn't pull the tier down. **bnbong → Platinum.**
 
 ## Confidence, caps, and Maru
 
@@ -207,9 +205,10 @@ are computed from a solved.ac AC rating), so the difficulty bands and tier names
 carry over unchanged. Its problem pool is far smaller than BOJ's, though, so the
 same tier is weaker evidence — hence the **0.80** scale on its rating signal.
 
-Because Depth takes the *maximum* rating evidence across judges and *sums* hard
-volume, that scale-down can only ever be conservative: linking JungOl never
-lowers a card. The same holds for Problem Solving (a sum) and for confidence
+Because Depth takes the *maximum* rating evidence across judges, *sums* hard
+volume, and then takes the stronger of those two signals, that scale-down can
+only ever be conservative: linking JungOl, or any other judge, never lowers a
+card, and neither does a judge's own solves, hard solves, or tier going up. The same holds for Problem Solving (a sum) and for confidence
 (an added term). Trust is 0.60 because the data comes from the `__data.json`
 payload JungOl's own pages already serve — public, but a framework internal
 rather than a documented API.
@@ -241,7 +240,7 @@ public.
 
 실제 프로필(`bnbong`)을 예시로 점수 산정 파이프라인을 처음부터 따라갑니다. 
 
-수치는 특정 시점 스냅샷(`scoreVersion` 0.6.0)이며 실시간 데이터에 따라 바뀝니다. 이 예시는 solved.ac가 난이도별 풀이 분포를 공개하던 시점에 수집했습니다. 현재 스냅샷을 계산하는 방식은 Depth 절의 *분포를 알 수 없을 때* 항목에서 설명합니다.
+수치는 특정 시점 스냅샷을 `scoreVersion` 0.7.0으로 다시 계산한 값이며, 실시간 데이터에 따라 바뀝니다. 이 예시는 solved.ac가 난이도별 풀이 분포를 공개하던 시점에 수집했습니다. 현재 스냅샷을 계산하는 방식은 Depth 절의 *분포를 알 수 없을 때* 항목에서 설명합니다.
 
 > 점수는 **공개 활동**을 요약한 것이지 절대적인 실력 평가가 아닙니다.
 
@@ -348,24 +347,22 @@ $$\text{ProblemSolving}=\mathrm{logScore}(\underbrace{229}_{\text{백준}}+\unde
 
 ### Depth (축 가중 0.20)
 
-Depth는 **두 기둥 중 강한 쪽** + 작은 다양성 보너스입니다. 각 기둥도 가중평균입니다.
+Depth는 **두 기둥 중 강한 쪽**에 작은 다양성 보너스를 더한 값입니다.
 
-**기둥 A — 알고리즘 깊이** ($P_{\text{algo}}$):
+**기둥 A — 알고리즘 깊이** ($P_{\text{algo}}$)는 **두 신호 중 강한 쪽**입니다. 두 신호는 각각 하나만으로도 알고리즘 깊이를 보여 줄 수 있습니다.
 
-| 신호 | 원시값 | 정규화 | 가중 | 기여 |
-| --- | --- | --- | --- | --- |
-| 백준 티어 | 12 | 40.0 (`linScore`, $m=30$) | 0.50 | 20.0 |
-| 난이도 가중 풀이 | 3.0 | 23.1 (`logScore`, $s=400$) | 0.50 | 11.6 |
+| 신호 | 원시값 | 정규화 |
+| --- | --- | --- |
+| 레이팅 근거(저지 중 최댓값, 여기서는 백준 티어) | 12 | 40.0 (`linScore`, $m=30$) |
+| 난이도 가중 풀이(저지 합산) | 3.0 | 23.1 (`logScore`, $s=400$) |
 
-$$P_{\text{algo}}=20.0+11.6=\mathbf{31.6}$$
+$$P_{\text{algo}}=\max(\text{rating},\ \text{hard})=\max(40.0,23.1)=\mathbf{40.0}$$
 
-(*난이도 가중 풀이*는 어려운 문제에 더 큰 가중: gold ×0.3, platinum ×1, diamond ×2, ruby ×3. bnbong은 gold 10개 → $10\times0.3=3.0$.)
+(*난이도 가중 풀이*는 어려운 문제에 더 큰 가중: gold ×0.3, platinum ×1, diamond ×2, ruby ×3. bnbong은 gold 10개 → $10\times0.3=3.0$. LeetCode hard는 한 문제를 1로 셉니다.)
 
-**분포를 알 수 없을 때.** solved.ac API v4는 난이도별 풀이 분포를 공개하지 않고, 정올도 공개 페이지에서 풀이 이력을 제외했습니다. 따라서 이런 스냅샷에서 난이도 밴드 값은 0이 아니라 *알 수 없는* 값입니다. `/api/summary.json`은 `difficulty` 객체를 0으로 채운 형태로 유지하고, `difficultyAvailable: false`를 함께 내려줍니다. 이 0을 "어려운 문제를 풀지 않았다"는 뜻으로 해석하면 난이도 가중 풀이 성분이 아주 작게 계산되고, 그 값이 평균에 들어가서 LeetCode hard 몇 문제가 높은 티어의 점수를 오히려 낮춥니다. 그래서 풀이 기록이 있는데 분포를 알 수 없는 저지가 하나라도 있으면, 이미 알고 있는 난이도 가중 풀이는 결과를 높일 때만 반영합니다:
+**평균 대신 최댓값을 쓰는 이유.** `scoreVersion` 0.6.0까지는 두 신호 가운데 값이 있는 것만 골라 평균을 냈습니다. 이 방식에서는 데이터를 더했는데도 Depth가 오히려 *내려가는* 경우가 생겼습니다. 예를 들어 레이팅이 없는 LeetCode 계정이 hard 260문제를 풀었다면 난이도 가중 풀이만으로 92.8점을 받았는데, 여기에 브론즈 I 백준 계정(레이팅 근거 16.7)을 연결하면 그 값이 평균에 들어가서 점수가 54.8로 떨어졌습니다. 반대로 레이팅만 있고 hard 풀이가 없는 계정은 hard 문제를 처음 풀었을 때 점수가 내려갔습니다. 최댓값을 쓰면 두 결함이 모두 해결됩니다. 또한 어느 신호가 커져도 점수가 내려가지 않으면서 신호가 하나뿐인 프로필의 점수를 그대로 유지하는 식 중에서, 최댓값은 모든 입력에 대해 가장 낮은 값을 냅니다. 즉 점수 상승을 가장 적게 일으키는 해결책이며, 이전의 평균 방식보다 점수가 낮아지는 프로필은 없습니다. 두 신호를 모두 가진 프로필은 두 값 차이의 절반까지만 오릅니다.
 
-$$P_{\text{algo}}=\max\big(\text{rating},\ 0.5\,\text{rating}+0.5\,\mathrm{logScore}(\text{known hard},400)\big)$$
-
-예를 들어 분포를 알 수 없는 백준 Gold I(티어 15, 레이팅 근거 50.0)에 LeetCode hard 3문제를 더하면, 기존 방식으로는 $(50.0+23.1)/2=36.6$이 됩니다. 이제는 $\max(50.0,36.6)=50.0$으로, 티어만으로 계산한 값이 그대로 유지됩니다. 알고 있는 난이도 가중 풀이가 레이팅보다 큰 경우(예: LeetCode hard 300문제)에는 지금도 기존 방식대로 두 값을 평균합니다. 모든 저지의 분포를 알고 있다면 위 표의 식만 적용되므로 점수가 바뀌지 않습니다. 분포를 알 수 없는 스냅샷도 상태는 `ok`입니다. 분포가 없는 것은 수집에 실패해서가 아니라 데이터 출처가 원래 제공하지 않기 때문이므로, 카드에 partial data 표시가 붙지 않고 캐시 유지 시간도 짧아지지 않습니다.
+**분포를 알 수 없을 때.** solved.ac API v4는 난이도별 풀이 분포를 공개하지 않고, 정올도 공개 페이지에서 풀이 이력을 제외했습니다. 따라서 이런 스냅샷에서 난이도 밴드 값은 0이 아니라 *알 수 없는* 값입니다. `/api/summary.json`은 `difficulty` 객체를 0으로 채운 형태로 유지하고, `difficultyAvailable: false`를 함께 내려줍니다. 이런 저지는 난이도 가중 풀이 합계에 아무 값도 더하지 않으므로, 이미 알고 있는 합계는 실제 합계의 하한입니다. $P_{\text{algo}}$는 최댓값이기 때문에 실제보다 작게 계산된 난이도 가중 풀이가 레이팅 점수를 낮출 수 없고, 따라서 별도의 예외 규칙이 필요하지 않습니다. 예를 들어 분포를 알 수 없는 백준 Gold I(티어 15, 레이팅 근거 50.0)에 LeetCode hard 3문제를 더하면 $\max(50.0,23.1)=50.0$으로, 티어만으로 계산한 값을 받습니다. LeetCode hard가 300문제라면 $\max(50.0,95.2)=95.2$를 받습니다. 분포를 알 수 없는 스냅샷도 상태는 `ok`입니다. 분포가 없는 것은 수집에 실패해서가 아니라 데이터 출처가 원래 제공하지 않기 때문이므로, 카드에 partial data 표시가 붙지 않고 캐시 유지 시간도 짧아지지 않습니다.
 
 **기둥 B — 대표 프로젝트** ($P_{\text{project}}$, 가장 stars가 많은 *소유* repo 1개):
 
@@ -380,9 +377,9 @@ $$P_{\text{project}}=29.8+4.7=\mathbf{34.5}$$
 
 두 기둥은 **max**로 결합되고(어느 한쪽만으로도 100 도달 가능), 다양성은 *남은 여유분*만(최대 +15%) 채웁니다. 그래서 약한 신호가 강한 신호를 끌어내리지 못합니다:
 
-$$\text{primary}=\max(P_{\text{algo}},P_{\text{project}})=\max(31.6,34.5)=34.5$$
+$$\text{primary}=\max(P_{\text{algo}},P_{\text{project}})=\max(40.0,34.5)=40.0$$
 
-$$\text{Depth}=\text{primary}+(100-\text{primary})\times 0.15\times\frac{\text{breadth}}{100}=34.5+(100-34.5)\times 0.15\times 1.0\approx\mathbf{44.3}$$
+$$\text{Depth}=\text{primary}+(100-\text{primary})\times 0.15\times\frac{\text{breadth}}{100}=40.0+(100-40.0)\times 0.15\times 1.0=\mathbf{49.0}$$
 
 ### Overall
 
@@ -390,7 +387,7 @@ $$\text{Depth}=\text{primary}+(100-\text{primary})\times 0.15\times\frac{\text{b
 
 $$\text{overall}=0.30O+0.20P+0.20D+0.15C+0.15I$$
 
-$$=0.30(61.8)+0.20(69.6)+0.20(44.3)+0.15(22.9)+0.15(55.3)=\mathbf{53.0}$$
+$$=0.30(61.8)+0.20(69.6)+0.20(49.0)+0.15(22.9)+0.15(55.3)=\mathbf{54.0}$$
 
 ### Confidence와 티어 상한
 
@@ -415,9 +412,9 @@ confidence **0.763**은 상한을 **Master**까지 엽니다.
 
 ### 최종 티어
 
-$$\text{tier}=\min(\underbrace{\text{Platinum}}_{\text{점수 }53.0\in[53,65)}, \underbrace{\text{Master}}_{\text{confidence 상한}})=\textbf{Platinum}$$
+$$\text{tier}=\min(\underbrace{\text{Platinum}}_{\text{점수 }54.0\in[53,65)}, \underbrace{\text{Master}}_{\text{confidence 상한}})=\textbf{Platinum}$$
 
-overall 점수(53.0)가 Platinum 구간에 들고, confidence 상한(Master)이 더 높아 티어를 끌어내리지 않습니다. **bnbong → Platinum.**
+overall 점수(54.0)가 Platinum 구간에 들고, confidence 상한(Master)이 더 높아 티어를 끌어내리지 않습니다. **bnbong → Platinum.**
 
 ## Confidence, 상한, Maru
 
@@ -442,9 +439,10 @@ overall 점수(53.0)가 Platinum 구간에 들고, confidence 상한(Master)이 
 가져다 씁니다. 다만 문제 풀 규모가 백준보다 훨씬 작아 같은 티어라도 근거가 약하기
 때문에, 레이팅 신호에 **0.80** 보정을 곱합니다.
 
-Depth는 저지들의 레이팅 근거 중 **최댓값**을 쓰고 난이도 가중 풀이는 **합산**하므로,
-이 보정은 한쪽으로만 보수적으로 작용합니다. 즉 정올을 연결해서 점수가 내려가는 일은
-없습니다. Problem Solving(합산)과 confidence(가산)도 마찬가지입니다. trust가 0.60인
+Depth는 저지들의 레이팅 근거 중 **최댓값**을 쓰고 난이도 가중 풀이는 **합산**한 뒤,
+두 신호 중 강한 쪽을 고릅니다. 그래서 이 보정은 한쪽으로만 보수적으로 작용합니다. 정올을
+비롯해 어떤 저지를 연결해도 점수가 내려가지 않으며, 저지의 풀이 수나 hard 풀이 수,
+티어가 올라갈 때도 점수가 내려가지 않습니다. Problem Solving(합산)과 confidence(가산)도 마찬가지입니다. trust가 0.60인
 이유는 데이터 출처가 정올 페이지가 이미 내려주는 `__data.json`이기 때문입니다. 공개된
 값이지만 문서화된 API가 아니라 프레임워크 내부 포맷입니다.
 
