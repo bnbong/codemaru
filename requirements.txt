@@ -20,13 +20,13 @@ curl-cffi==0.17.0
     # via codemaru
 fastapi==0.165.2
     # via codemaru
-fonttools==4.68.0
+fonttools==4.69.1
     # via codemaru
 h11==0.16.0
     # via httpcore
 httpcore==1.0.9
     # via httpx
-httpx==0.28.1
+httpx==0.29.0
     # via codemaru
 idna==3.21
     # via
@@ -34,11 +34,11 @@ idna==3.21
     #   httpx
 jinja2==3.1.6
     # via codemaru
-markupsafe==3.0.3
+markupsafe==3.0.4
     # via jinja2
 opentelemetry-api==1.46.1
     # via fastapi
-pycparser==3.0 ; implementation_name != 'PyPy'
+pycparser==3.12 ; implementation_name != 'PyPy'
     # via cffi
 pydantic==2.14.4
     # via
